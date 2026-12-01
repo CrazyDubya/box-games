@@ -1,0 +1,26 @@
+<!doctype html><meta charset=utf-8><title>Dots and Boxes</title>
+<style>*{user-select:none;-webkit-user-select:none}body{background:#161a22;color:#eee;font-family:sans-serif;text-align:center;margin:0}
+#bn{font-size:22px;font-weight:bold;margin:6px 8px;padding:6px;border-radius:8px}#sc{font-size:26px;font-family:monospace;margin:2px}
+svg{height:calc(100vh - 215px);max-width:96vw}button{font-size:20px;padding:10px 22px;margin:0 6px}</style>
+<div id=bn>loading</div><div id=sc></div><svg id=g viewBox="-20 -20 540 540"></svg>
+<p><button onclick="fetch('/api/undo',{method:'POST',body:'{}'})">Undo (2s)</button><button onclick="fetch('/api/new',{method:'POST',body:'{}'})">New game</button></p>
+<script>
+const N=5,G=100,C={S:'#2cc8ee',A:'#e24fd0'};let st=null,sig='';
+function pos(i){const k=i[0],[r,c]=i.slice(1).split(',').map(Number);return k=='h'?[c*G,r*G,(c+1)*G,r*G]:[c*G,r*G,c*G,(r+1)*G]}
+function draw(){const g=document.getElementById('g');let h='';
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){const o=st.boxes[r+','+c];if(o)h+=`<rect x=${c*G+4} y=${r*G+4} width=${G-8} height=${G-8} fill="${C[o]}" opacity=.35 /><text x=${c*G+50} y=${r*G+66} font-size=44 text-anchor=middle fill="${C[o]}">${o=='S'?'S':'A'}</text>`}
+ const all=[];for(let r=0;r<=N;r++)for(let c=0;c<N;c++)all.push('h'+r+','+c);for(let r=0;r<N;r++)for(let c=0;c<=N;c++)all.push('v'+r+','+c);
+ for(const i of all){const [x1,y1,x2,y2]=pos(i),o=st.lines[i];
+  if(o)h+=`<line x1=${x1} y1=${y1} x2=${x2} y2=${y2} stroke="${C[o]}" stroke-width=${st.last==i?14:10} stroke-linecap=round />`;
+  else h+=`<line x1=${x1} y1=${y1} x2=${x2} y2=${y2} stroke="#3a4152" stroke-width=3 stroke-dasharray="2 8" /><line data-i="${i}" x1=${x1} y1=${y1} x2=${x2} y2=${y2} stroke="transparent" stroke-width=40 style="cursor:pointer" />`}
+ for(let r=0;r<=N;r++)for(let c=0;c<=N;c++)h+=`<circle cx=${c*G} cy=${r*G} r=8 fill="#eee" />`;
+ g.innerHTML=h;g.querySelectorAll('[data-i]').forEach(e=>e.onclick=()=>tap(e.dataset.i))}
+async function tap(i){if(st.over||st.turn!='S')return;await fetch('/api/move',{method:'POST',body:JSON.stringify({line:i})});poll1()}
+function banner(){const s=st.score;document.getElementById('sc').innerHTML=`<span style="color:${C.S}">Stephen ${s.S}</span> &nbsp; <span style="color:${C.A}">Agent ${s.A}</span>`;
+ const b=document.getElementById('bn');let t,bg;
+ if(st.over){t=s.S>s.A?'GAME OVER. STEPHEN WINS':s.A>s.S?'GAME OVER. AGENT WINS':'GAME OVER. DRAW';bg='#555'}
+ else if(st.turn=='S'){t='YOUR TURN, STEPHEN. Tap a line.';bg='#1b6'}else{const left=Math.max(0,(st.dl-st.now)-(Date.now()-st.t0)/1000);t='AGENT IS THINKING... '+Math.ceil(left)+'s (auto-move at 0)';bg='#a33'}
+ b.textContent=t;b.style.background=bg}
+async function poll1(){try{const s=await (await fetch('/api/state')).json();const k=JSON.stringify([s.lines,s.boxes,s.turn,s.over,s.n]);st=s;st.t0=Date.now();if(k!=sig){sig=k;draw()}banner()}catch(e){}}
+setInterval(poll1,400);setInterval(()=>{if(st&&st.turn=='A'&&!st.over)banner()},250);poll1()
+</script>

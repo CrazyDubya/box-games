@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>Stephen's Fun Box: Plasma Life</title>
+<body style="margin:0;background:#050510;color:#9ef;font:16px monospace;text-align:center">
+<h2 style="margin:6px">Plasma Life &middot; built on the Simular box</h2>
+<canvas id=c width=960 height=600 style="border:1px solid #3a6"></canvas>
+<div id=s>gen 0</div>
+<script>
+const W=160,H=100,S=6,c=document.getElementById('c'),x=c.getContext('2d');
+let g=new Uint8Array(W*H),age=new Uint16Array(W*H);
+let seed=42;const r=()=>(seed=(seed*1664525+1013904223)>>>0)/4294967296;
+for(let i=0;i<W*H;i++)g[i]=r()<.28?1:0;
+let gen=0,t0=performance.now();
+function step(){const n=new Uint8Array(W*H);
+for(let y=0;y<H;y++)for(let i=0;i<W;i++){let k=0;
+for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(dx||dy)k+=g[((y+dy+H)%H)*W+(i+dx+W)%W];
+const a=g[y*W+i];const v=a?(k==2||k==3):(k==3);n[y*W+i]=v?1:0;age[y*W+i]=v?Math.min(age[y*W+i]+1,300):0;}
+g=n;gen++;}
+function draw(){x.fillStyle='rgba(5,5,16,.35)';x.fillRect(0,0,960,600);
+for(let y=0;y<H;y++)for(let i=0;i<W;i++)if(g[y*W+i]){x.fillStyle=`hsl(${(age[y*W+i]*3+gen)%360},90%,60%)`;x.fillRect(i*S,y*S,S-1,S-1);}}
+function loop(){step();draw();if(gen%20==0)document.getElementById('s').textContent='gen '+gen+' · '+(gen/((performance.now()-t0)/1000)).toFixed(0)+' gens/s';requestAnimationFrame(loop)}
+loop();
+</script>

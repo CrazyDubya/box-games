@@ -1,0 +1,67 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Lineage Wars</title>
+<style>
+body{margin:0;background:#0b0d14;color:#dfe6ff;font:15px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+h1{margin:10px 0 2px;font-size:22px;letter-spacing:2px}
+#banner{margin:6px;padding:8px 22px;border-radius:8px;font-size:20px;font-weight:700;min-width:520px;text-align:center}
+.t1{background:#0e4d5c;color:#7ff3ff;box-shadow:0 0 14px #19d3e8}.t2{background:#5c0e4a;color:#ff8be6;box-shadow:0 0 14px #e819b8}.t0{background:#333}
+#grid{display:grid;grid-template-columns:24px repeat(20,34px);gap:2px;margin:6px}
+.c{width:34px;height:34px;border:0;border-radius:5px;background:#161a28;cursor:pointer;padding:0}
+.c:hover{background:#252b44}.c.p1{background:#19d3e8}.c.p2{background:#e819b8}.c.zap{outline:2px solid #ff5050}
+.l{color:#667;font-size:11px;text-align:center;line-height:34px}
+#hud{display:flex;gap:18px;margin:4px;align-items:center}
+button.b{background:#222a44;color:#dfe6ff;border:1px solid #445;border-radius:6px;padding:6px 14px;font-size:14px;cursor:pointer}
+button.b.on{background:#7a1b1b;border-color:#f66}
+#log{font-size:12px;color:#99a;max-height:70px;overflow:hidden;width:760px;text-align:center}
+</style></head><body>
+<h1>LINEAGE WARS</h1>
+<div id="banner" class="t1"></div>
+<div id="hud"><span id="sc"></span><span id="rd"></span>
+<button class="b" id="zapb">Zap mode: off</button><button class="b" id="passb">Pass</button><button class="b" id="newb">New game</button></div>
+<div id="grid"></div><div id="log"></div>
+<script>
+const W=20,H=12,R=25,N=['','STEPHEN','AGENT'];
+let s,zapMode=false;
+function newGame(){const g=Array.from({length:H},()=>Array(W).fill(0));
+ for(const[x,y]of[[5,4],[6,4],[4,5],[5,5],[5,6]]){g[y][x]=1;g[y][W-1-x]=2}
+ s={g,next:1,round:1,zaps:{1:2,2:2},log:[],over:false,win:null};save();draw()}
+function save(){localStorage.lw=JSON.stringify(s);window.STATE=s;try{fetch("/state",{method:"POST",body:JSON.stringify(s)})}catch(e){}}
+function step(g){const n=Array.from({length:H},()=>Array(W).fill(0));
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const c=[];
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const xx=x+dx,yy=y+dy;
+   if(xx>=0&&xx<W&&yy>=0&&yy<H&&g[yy][xx])c.push(g[yy][xx])}
+  const k=c.length;
+  if(g[y][x]&&(k==2||k==3))n[y][x]=g[y][x];
+  else if(!g[y][x]&&k==3)n[y][x]=c.filter(v=>v==1).length>=2?1:2}
+ return n}
+function cnt(){let a=0,b=0;for(const r of s.g)for(const v of r){if(v==1)a++;else if(v==2)b++}return[a,b]}
+function act(kind,x,y){if(s.over)return;const w=s.next;let note;
+ if(kind=='pass')note='passed';
+ else if(kind=='zap'){if(s.zaps[w]<1||!s.g[y][x])return;s.g[y][x]=0;s.zaps[w]--;note='zapped '+String.fromCharCode(65+x)+(y+1)}
+ else{if(s.g[y][x])return;s.g[y][x]=w;note='placed '+String.fromCharCode(65+x)+(y+1)}
+ s.g=step(s.g);const[a,b]=cnt();s.log.push(`R${s.round} ${N[w]}: ${note} (${a}-${b})`);
+ if(w==2)s.round++;s.next=3-w;zapMode=false;
+ if(s.round>R||!a||!b){s.over=true;s.win=a>b?1:b>a?2:0}
+ save();draw()}
+function draw(){const gr=document.getElementById('grid');gr.innerHTML='';
+ gr.appendChild(Object.assign(document.createElement('div'),{className:'l'}));
+ for(let x=0;x<W;x++){const d=document.createElement('div');d.className='l';d.textContent=String.fromCharCode(65+x);gr.appendChild(d)}
+ for(let y=0;y<H;y++){const l=document.createElement('div');l.className='l';l.textContent=y+1;gr.appendChild(l);
+  for(let x=0;x<W;x++){const b=document.createElement('button');b.className='c'+(s.g[y][x]?' p'+s.g[y][x]:'')+(zapMode&&s.g[y][x]?' zap':'');
+   b.id='c-'+String.fromCharCode(65+x)+(y+1);b.title=b.id;
+   b.onclick=()=>act(zapMode?'zap':'place',x,y);gr.appendChild(b)}}
+ const[a,b]=cnt(),bn=document.getElementById('banner');
+ if(s.over){bn.className='t0';bn.textContent='GAME OVER: '+(s.win?N[s.win]+' WINS':'DRAW')+` (${a}-${b})`}
+ else{bn.className='t'+s.next;bn.textContent=(s.next==1?'YOUR TURN, STEPHEN':'AGENT IS THINKING...')+(zapMode?' [ZAP]':'')}
+ document.getElementById('sc').innerHTML=`<b style="color:#19d3e8">Stephen ${a}</b> vs <b style="color:#e819b8">Agent ${b}</b>`;
+ document.getElementById('rd').textContent=`Round ${Math.min(s.round,R)}/${R} | zaps S:${s.zaps[1]} A:${s.zaps[2]}`;
+ document.getElementById('log').textContent=s.log.slice(-4).join('  |  ');
+ document.getElementById('zapb').textContent='Zap mode: '+(zapMode?'ON':'off');
+ document.getElementById('zapb').className='b'+(zapMode?' on':'')}
+zapzap=()=>{zapMode=!zapMode;draw()};
+document.getElementById('zapb').onclick=zapzap;
+document.getElementById('passb').onclick=()=>act('pass');
+document.getElementById('newb').onclick=newGame;
+window.agentMove=(t)=>{const p=t.trim().split(/\s+/);if(p[0]=='pass')return act('pass');
+ const z=p[0]=='zap',c=z?p[1]:p[0];act(z?'zap':'place',c.charCodeAt(0)-65,parseInt(c.slice(1))-1)};
+newGame();
+</script></body></html>

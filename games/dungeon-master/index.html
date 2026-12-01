@@ -1,0 +1,25 @@
+<!doctype html><meta charset=utf-8><title>The Dungeon Master</title>
+<style>*{user-select:none;-webkit-user-select:none}input{user-select:text}body{background:#14121a;color:#eee;font-family:Georgia,serif;margin:0;text-align:center}
+#bn{font-size:20px;font-weight:bold;margin:6px 8px;padding:6px;border-radius:8px}#hud{display:flex;justify-content:center;gap:24px;font-size:19px;margin:4px}
+#hp{display:inline-block;width:160px;height:16px;background:#400;border-radius:8px;vertical-align:middle}#hpf{height:100%;background:#d33;border-radius:8px}
+#sc{max-width:820px;margin:6px auto;padding:10px 18px;font-size:20px;line-height:1.35;text-align:left;background:#201c2b;border-radius:10px}
+#roll{font-size:30px;color:#fc4;margin:4px}#ch button{display:block;margin:6px auto;width:min(760px,92vw);font-size:19px;padding:10px;border-radius:10px;border:2px solid #7a6;background:#2c3a2c;color:#fff;cursor:pointer}
+#ch button.r{border-color:#fc4}button.s{font-size:16px;padding:6px 14px;margin:4px}input{font-size:16px;padding:6px;width:min(500px,70vw)}</style>
+<div id=bn>loading</div><div id=hud><span>HP <span id=hp><div id=hpf></div></span> <b id=hpn></b></span><span id=gold></span><span id=inv></span></div>
+<div id=roll></div><div id=sc></div><div id=ch></div>
+<div><input id=tx placeholder="or type your own action"><button class=s onclick="own()">Do it</button><button class=s onclick="fetch('/api/new',{method:'POST',body:'{}'})">New game</button></div>
+<script>
+let st=null,sig='';
+async function act(i){if(st.turn!='S'||st.over)return;await fetch('/api/act',{method:'POST',body:JSON.stringify({i})});poll()}
+async function own(){const t=document.getElementById('tx').value.trim();if(!t||st.turn!='S')return;document.getElementById('tx').value='';await fetch('/api/act',{method:'POST',body:JSON.stringify({text:t})});poll()}
+function draw(){const s=st;document.getElementById('hpf').style.width=(100*s.hp/s.maxhp)+'%';document.getElementById('hpn').textContent=s.hp+'/'+s.maxhp;
+ document.getElementById('gold').textContent='Gold '+s.gold;document.getElementById('inv').textContent='Pack: '+(s.items.join(', ')||'empty');
+ document.getElementById('sc').textContent=s.scene;
+ const r=document.getElementById('roll');r.textContent=s.roll?('You chose: '+s.last+'  -  d20: '+s.roll):(s.last?('You chose: '+s.last):'');
+ const c=document.getElementById('ch');c.innerHTML='';
+ if(s.turn=='S'&&!s.over)s.choices.forEach((ch,i)=>{const b=document.createElement('button');b.textContent=(ch.risk?'\u{1F3B2} ':'')+ch.label;if(ch.risk)b.className='r';b.onclick=()=>act(i);c.appendChild(b)})
+ const bn=document.getElementById('bn');
+ if(s.over){bn.textContent=s.result;bn.style.background='#555'}else if(s.turn=='S'){bn.textContent='YOUR MOVE, ADVENTURER. Tap a choice.';bn.style.background='#1b6'}else{bn.textContent='THE DUNGEON MASTER IS WRITING...';bn.style.background='#a33'}}
+async function poll(){try{const s=await (await fetch('/api/state')).json();const k=JSON.stringify(s);st=s;if(k!=sig){sig=k;draw()}}catch(e){}}
+setInterval(poll,500);poll()
+</script>

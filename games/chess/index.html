@@ -1,0 +1,33 @@
+<!doctype html><meta charset=utf-8><title>Chess: Stephen vs Agent</title>
+<style>:root{--q:min(11vw,calc((100vh - 200px)/8))}body{background:#161a22;color:#eee;font-family:sans-serif;text-align:center;margin:0}
+#b{display:grid;grid-template-columns:repeat(8,var(--q));margin:8px auto;width:calc(8*var(--q));border:3px solid #444}
+.s{width:var(--q);height:var(--q);font-size:calc(var(--q)*.75);line-height:var(--q);cursor:pointer;box-sizing:border-box}
+.l{background:#eed9b6;color:#000}.d{background:#b58863;color:#000}.sel{outline:4px solid #2ad;outline-offset:-4px}.hint{background-image:radial-gradient(circle,rgba(30,160,70,.85) 22%,transparent 24%)}.cap{box-shadow:inset 0 0 0 6px rgba(220,50,50,.8)}.last{box-shadow:inset 0 0 0 100px rgba(255,220,0,.4)}
+#bn{font-size:22px;font-weight:bold;margin:8px;padding:8px;border-radius:8px}button{font-size:20px;padding:10px 22px;margin:0 6px}</style>
+<div id=bn>loading</div><div style="display:flex;justify-content:space-between;width:calc(8*var(--q));margin:auto;font-size:26px;font-family:monospace"><span id=cb>Agent 5:00</span></div><div id=b></div><div style="width:calc(8*var(--q));margin:auto;font-size:26px;font-family:monospace;text-align:right"><span id=cw>Stephen 5:00</span></div><div id=mv style="font-size:14px;max-width:520px;margin:auto"></div><p><button id=ub onclick="undo()">Undo (2s)</button><button onclick="fetch('/api/new',{method:'POST',body:'{}'})">New game</button></p>
+<script src="chess.js"></script><script>
+const G={w:'♔♕♖♗♘♙',b:'♚♛♜♝♞♟'};const sym={K:'♔',Q:'♕',R:'♖',B:'♗',N:'♘',P:'♙',k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+let lastres=null,res=null,c=new Chess(),moves=[],sel=null,thinking=false,last=null;
+function sq(r,f){return 'abcdefgh'[f]+(8-r)}
+function draw(){const B=document.getElementById('b');B.innerHTML='';const bd=c.board();
+ const hints=sel?c.moves({square:sel,verbose:true}).map(m=>m.to):[];
+ for(let r=0;r<8;r++)for(let f=0;f<8;f++){const n=sq(r,f),p=bd[r][f],d=document.createElement('div');
+  d.className='s '+((r+f)%2?'d':'l')+(sel==n?' sel':'')+(hints.includes(n)?(p?' cap':' hint'):'')+(last&&(last.from==n||last.to==n)?' last':'');
+  d.textContent=p?(p.color=='w'?sym[p.type.toUpperCase()]:sym[p.type]):'';
+  if(p&&p.color=='w')d.style.color='#fff',d.style.textShadow='0 0 2px #000,0 0 2px #000,0 0 3px #000';
+  d.onclick=()=>click(n);B.appendChild(d)}
+ let t;if(res)t=res;else if(c.game_over())t=c.in_checkmate()?(c.turn()=='w'?'CHECKMATE. AGENT (black) WINS':'CHECKMATE. STEPHEN (white) WINS'):'DRAW';
+ else if(c.turn()=='w')t='YOUR TURN, STEPHEN (white)'+(c.in_check()?' - CHECK':'');else t='AGENT IS THINKING... (black)'+(c.in_check()?' - CHECK':'');
+ const bn=document.getElementById('bn');bn.textContent=t;bn.style.background=c.turn()=='w'&&!c.game_over()&&!res?'#1b6':'#a33';
+ document.getElementById('mv').textContent=c.history().map((m,i)=>(i%2?'':(i/2+1|0)+'. ')+m).join(' ')}
+async function click(n){if(c.turn()!='w'||c.game_over()||thinking||res)return;const p=c.get(n);
+ if(sel==n){sel=null;draw();return}
+ if(sel){const m=c.moves({square:sel,verbose:true}).find(m=>m.to==n);if(m){const mv=c.move({from:sel,to:n,promotion:'q'});sel=null;const u=mv.from+mv.to+(mv.promotion||'');moves.push(u);draw();
+  const r=await (await fetch('/api/move',{method:'POST',body:JSON.stringify({uci:u})})).json();if(r.error){moves.pop();c.undo();draw()}return}}
+ sel=p&&p.color=='w'?n:null;draw()}
+async function undo(){await fetch('/api/undo',{method:'POST',body:'{}'})}
+function f(ms){const s=Math.ceil(ms/1000);return (s/60|0)+':'+String(s%60).padStart(2,'0')}
+function clk(s){document.getElementById('cw').textContent='Stephen '+f(s.t[0]);document.getElementById('cb').textContent='Agent '+f(s.t[1]);document.getElementById('cw').style.color=s.turn=='w'?'#7f7':'#aaa';document.getElementById('cb').style.color=s.turn=='b'?'#f77':'#aaa'}
+async function poll(){try{const s=await (await fetch('/api/state')).json();thinking=false;res=s.result;clk(s);
+ if(s.moves.join()!=moves.join()||res!=lastres){lastres=res;c=new Chess();last=null;for(const u of s.moves){last=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||undefined})}moves=s.moves.slice();sel=null;draw()}}catch(e){}setTimeout(poll,400)}
+draw();poll()</script>
