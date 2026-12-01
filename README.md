@@ -11,3 +11,6 @@ Check the top of each srv.py for the port and paths. Run from inside the game fo
 
 ## Layout
 games/plasma-life, lineage-life, lineage-wars, chess, dots-and-boxes, dungeon-master (work in progress as of this commit), bench.py
+
+## Embers of Vesk (games/embers-of-vesk)
+Deep RPG: character creation, camp hub, forge and survival, 3 dungeon floors, lore codex, NPCs. Run `python3 srv.py` (port 8082). A live DM agent can answer flavor-text requests via /api/dm_wait and /api/dm_fill (see DM_README.md); built-in fallback lines show if it is slow.

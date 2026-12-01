@@ -1,0 +1,86 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Embers of Vesk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#120d0a;color:#e8dcc8;font:14px/1.35 Georgia,serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+button{background:#3a2a1c;color:#f0e2c8;border:1px solid #7a5a36;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}button:hover{background:#523a24}button:disabled{opacity:.4;cursor:default}
+button.risk{border-color:#e8b020;box-shadow:0 0 4px #e8b02066}button.big{padding:10px 16px;font-size:15px}
+#hdr{display:flex;gap:14px;align-items:center;padding:6px 12px;background:#1d140e;border-bottom:1px solid #4a3522;flex-wrap:wrap}
+.bar{width:110px;height:12px;background:#000;border-radius:6px;overflow:hidden;display:inline-block;vertical-align:middle}.bar i{display:block;height:100%}
+#wrap{display:flex;flex:1;min-height:0}#main{flex:1;padding:6px 10px;overflow:auto;min-width:0}#side{width:300px;border-left:1px solid #4a3522;padding:8px;overflow:auto;background:#17100b}
+#bot{height:150px;display:flex;border-top:1px solid #4a3522;background:#0e0a07}#story{flex:2;padding:8px 12px;overflow:auto}#log{flex:1;padding:8px;overflow:auto;font:12px monospace;color:#b8a888;border-left:1px solid #3a2a1c}
+.card{background:#241810;border:1px solid #4a3522;border-radius:8px;padding:8px;margin:4px}.card.sel{border-color:#e8b020}
+.grid{display:flex;flex-wrap:wrap}.tile{width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:19px;border:1px solid #0006}
+.u{background:#000}.s{background:#2a211a;filter:brightness(.6)}.v{background:#4a3a2a}.wall{background:#191310}.adj{outline:2px solid #e8b02099;cursor:pointer;outline-offset:-2px}
+.st{margin:6px 0;padding:6px 8px;border-left:3px solid #7a5a36;background:#1a120c}.st.dm{border-color:#e8b020}.st .w{color:#e8b020;font-weight:bold;margin-right:6px}.st small{color:#7a6a58}
+.pend{color:#8a7a68;font-style:italic;animation:p 1.2s infinite}@keyframes p{50%{opacity:.4}}
+h3{margin:2px 0;color:#e8b020}.mut{color:#8a7a68}.inv{display:flex;justify-content:space-between;gap:4px;padding:2px 0;border-bottom:1px solid #2a1c12}
+.red{color:#e86a5a}.grn{color:#8ad07a}.yel{color:#e8b020}input[type=text]{background:#000;color:#eee;border:1px solid #7a5a36;border-radius:6px;padding:6px;font:inherit}
+.tabs button{margin-right:3px}.tabs button.on{background:#7a5a36}.modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:9}.modal>div{background:#241810;border:2px solid #e8b020;border-radius:10px;padding:18px;max-width:520px}
+</style></head><body>
+<div id="hdr"></div>
+<div id="wrap"><div id="main"></div><div id="side"></div></div>
+<div id="bot"><div id="story"></div><div id="log"></div></div>
+<div id="modal"></div>
+<script>
+let ST=null,SS=null,tab='inv',npcSel=null,mode='',cstat={str:8,dex:8,con:8,int:8},crole='oath',cbg='farmer',cname='',sayv='';
+const $=id=>document.getElementById(id);
+async function post(o){const r=await fetch('/api/act',{method:'POST',body:JSON.stringify(o)});ST=await r.json();draw()}
+async function poll(){try{const r=await fetch('/api/state');const t=await r.text();if(t!==poll.last){poll.last=t;ST=JSON.parse(t);draw()}}catch(e){}}
+function bar(v,m,c){return `<span class="bar"><i style="width:${Math.max(0,100*v/m)}%;background:${c}"></i></span> ${v}/${m}`}
+function ic(id){return SS.items[id].ic}
+function draw(){if(!ST||!SS)return;const c=ST.ch;
+ if(ST.phase==='create'){$('hdr').innerHTML='<b style="font-size:18px;color:#e8b020">🔥 EMBERS OF VESK</b> <span class="mut">build your delver</span>';$('side').innerHTML='';drawCreate()}
+ else{
+  $('hdr').innerHTML=`<b style="color:#e8b020">${c.name}</b> ${SS.roles[c.role].ic} ${SS.roles[c.role].n} L${c.lvl} <span class=mut>(${c.xp}/${c.lvl*60}xp)</span> HP ${bar(c.hp,c.maxhp,'#c0392b')} Fed ${bar(c.fed,10,'#d4a017')} 🔦 ${c.light}${c.whet?' 🪨':''} 💰${c.gold} AC ${ST.ac} ⚖️${ST.wt}/${ST.cap} · Day ${ST.day} ${ST.slotname}`;
+  if(ST.phase==='camp')drawCamp();else if(ST.phase==='dungeon')drawDungeon();else drawOver();drawSide()}
+ drawModal();
+ $('story').innerHTML=(ST.story||[]).slice().reverse().map(e=>`<div class="st ${e.who==='DM'?'dm':''}"><span class="w">${e.who}</span>${e.text?e.text:'<span class="pend">…composing…</span>'} <small>${e.src==='dm'?'✍️ live':e.src==='fallback'?'· quick':''}</small></div>`).join('');
+ $('log').innerHTML=(ST.log||[]).slice(-30).reverse().map(l=>`<div class="${l.k==='bad'?'red':l.k==='good'?'grn':l.k==='dm'?'yel':''}">${l.t}</div>`).join('')}
+function drawCreate(){const pts=10-Object.values(cstat).reduce((a,v)=>a+v-8,0);
+ $('main').innerHTML=`<h3>Name</h3><input type=text id=nm value="${cname}" placeholder="Your name" maxlength=20 oninput="cname=this.value">
+ <h3>Role</h3><div class=grid>${Object.entries(SS.roles).map(([k,r])=>`<div class="card ${crole===k?'sel':''}" style="width:23%;min-width:190px;cursor:pointer;font-size:13px" onclick="crole='${k}';draw()"><b>${r.ic} ${r.n}</b> <span class=mut>+2 ${r.stat.toUpperCase()}</span><br>${r.blurb}<br><span class=yel>${r.sp}:</span> ${r.spd}</div>`).join('')}</div>
+ <h3>Background</h3><div class=grid>${Object.entries(SS.bgs).map(([k,r])=>`<div class="card ${cbg===k?'sel':''}" style="width:23%;min-width:190px;cursor:pointer;font-size:13px" onclick="cbg='${k}';draw()"><b>${r.n}</b><br>${r.d}</div>`).join('')}</div>
+ <h3>Stats <span class=mut>(${pts} points left, 8 to 15)</span></h3><div class=grid>${['str','dex','con','int'].map(k=>`<div class=card style="width:150px"><b>${k.toUpperCase()}</b> ${cstat[k]} <button onclick="ch('${k}',-1)">−</button><button onclick="ch('${k}',1)">+</button></div>`).join('')}</div>
+ <p><button class=big onclick="post({a:'create',name:cname||'Nameless',role:crole,bg:cbg,stats:cstat})">Begin: walk into Emberfall Camp</button></p>`}
+function ch(k,d){const pts=10-Object.values(cstat).reduce((a,v)=>a+v-8,0);if(d>0&&(pts<=0||cstat[k]>=15))return;if(d<0&&cstat[k]<=8)return;cstat[k]+=d;draw()}
+function inv(){return ST.ch.inv.map((it,i)=>({it,i,n:ST.inv_names[i],d:SS.items[it.id]}))}
+function drawCamp(){const c=ST.ch;let h=`<h3>Emberfall Camp <span class=mut>· ${ST.slotname}, day ${ST.day}</span></h3><div class=grid>`;
+ for(const [k,n] of Object.entries(SS.npcs)){const tr=ST.trust[k];h+=`<div class="card ${npcSel===k?'sel':''}" style="width:23%;min-width:190px;cursor:pointer;font-size:13px" onclick="npcSel='${k}';mode='';draw()"><b>${n.ic} ${n.n}</b> <span class=mut>${n.title}</span><br><span class=yel>${'♥'.repeat(tr)}${'♡'.repeat(Math.max(0,5-tr))}</span><br><small class=mut>${ST.npcdoing[k]}</small></div>`}
+ h+='</div>';
+ if(npcSel){const n=SS.npcs[npcSel];h+=`<div class=card><b>${n.ic} ${n.n}</b><br><button onclick="talk('greet')">Greet</button> <button onclick="talk('lore')">Ask about the Hollow</button> <button onclick="talk('self')">Ask about them</button> <button onclick="mode='trade';draw()">Trade</button> <button onclick="mode='gift';draw()">Give a gift</button>${npcSel==='tobin'?' <button onclick="post({a:\'scout\'})">Buy floor map (15g)</button>':''}
+  <div style="margin-top:6px"><input type=text id=say size=40 placeholder="Say something to ${n.n}…" onkeydown="if(event.key==='Enter')saySend()"> <button onclick="saySend()">Say</button></div>`;
+  if(mode==='trade'){h+='<h3>Trade</h3>';for(const [i,p] of Object.entries(n.shop))h+=`<div class=inv><span>${ic(i)} ${SS.items[i].n}</span><button ${c.gold<p?'disabled':''} onclick="post({a:'buy',npc:'${npcSel}',item:'${i}'})">Buy ${p}g</button></div>`;
+   inv().filter(x=>n.buys.includes(x.it.id)).forEach(x=>h+=`<div class=inv><span>${x.d.ic} ${x.n}</span><button onclick="post({a:'sell',npc:'${npcSel}',i:${x.i}})">Sell 2g</button></div>`);if(!Object.keys(n.shop).length&&!n.buys.length)h+='<span class=mut>Nothing to trade.</span>'}
+  if(mode==='gift'){h+='<h3>Gift <span class=mut>(♥ if they like it)</span></h3>';inv().forEach(x=>h+=`<div class=inv><span>${x.d.ic} ${x.n} ${n.likes.includes(x.it.id)?'<span class=yel>♥</span>':''}</span><button onclick="post({a:'gift',npc:'${npcSel}',i:${x.i}})">Give</button></div>`)}
+  h+='</div>'}
+ h+=`<div class=card><b>🔥 Hearth & 🔨 Forge</b> <span class=mut>(each craft takes a slice of the day)</span>`;
+ SS.recipes.forEach(r=>{const ok=Object.entries(r.in).every(([k,v])=>ST.ch.inv.filter(x=>x.id===k).length>=v);const lock=r.trust&&ST.trust[r.trust[0]]<r.trust[1];
+  h+=`<div class=inv><span>${r.st==='forge'?'🔨':'🔥'} ${r.d}<br><small class=mut>${Object.entries(r.in).map(([k,v])=>v+'× '+SS.items[k].n).join(', ')}${lock?' · needs Brannoc trust '+r.trust[1]:''}</small></span><button ${ok&&!lock?'':'disabled'} onclick="post({a:'craft',r:'${r.id}'})">Make</button></div>`});
+ h+='</div><div class=card><button class=big onclick="post({a:\'rest\'})">😴 Rest until dawn</button> '+Array.from({length:ST.maxfloor},(_,i)=>`<button class=big onclick="post({a:'descend',floor:${i+1}})">⬇ Descend: floor ${i+1}</button>`).join(' ')+'</div>';
+ const old=$('say'),ov=old?old.value:'',foc=old&&document.activeElement===old;$('main').innerHTML=h;const nw=$('say');if(nw){nw.value=ov;if(foc){nw.focus()}}}
+function talk(t){post({a:'talk',npc:npcSel,topic:t})}
+function saySend(){const e=$('say');if(e&&e.value.trim()){post({a:'talk',npc:npcSel,topic:'say',text:e.value});e.value=''}}
+function drawDungeon(){const c=ST.ch,cb=ST.combat;let h=`<h3>${ST.fname} <span class=mut>· floor ${ST.floor}</span></h3><div style="display:inline-block;border:2px solid #4a3522">`;
+ for(let y=0;y<SS.H;y++){h+='<div style="display:flex">';for(let x=0;x<SS.W;x++){const k=x+','+y,seen=ST.seen.includes(k),wall=ST.map[y][x]==='#';let cls='tile ',t='';
+  if(!seen)cls+='u';else if(wall)cls+='wall';else{const vis=Math.abs(x-ST.px)+Math.abs(y-ST.py)<=(c.light>0?3:2);cls+=vis?'v':'s';const sp=ST.sp[k];if(sp){t={monster:SS.mon[sp.m]&&SS.mon[sp.m].ic,chest:'🧰',node:{ore:'⛏️',herb:'🌿',bone:'🦴'}[sp.kind],tablet:'🪧',shrine:'⛩️',down:'🪜',wp:'🏕️',whistle:'🎺'}[sp.t]}}
+  if(x===ST.px&&y===ST.py)t=SS.roles[c.role].ic;
+  const adj=!cb&&!ST.modal&&seen&&!wall&&Math.abs(x-ST.px)+Math.abs(y-ST.py)===1;h+=`<div class="${cls}${adj?' adj':''}" ${adj?`onclick="post({a:'move',x:${x},y:${y}})"`:''}>${t||''}</div>`}h+='</div>'}
+ h+='</div>';
+ if(cb){const m=SS.mon[cb.m];const sp=c.role==='rogue'?(c.stab_used||cb.rd>0?'':'Backstab'):SS.roles[c.role].sp;
+  h+=`<div class=card style="max-width:520px"><b style="font-size:18px">${m.ic} ${m.n}</b> ${bar(cb.hp,m.hp,'#8a2a2a')} AC ${m.ac}<br><button class="big risk" onclick="post({a:'attack'})">🎲 Attack</button> <button class="big risk" ${sp&&c.cd<=0||c.role==='rogue'&&sp?'':'disabled'} onclick="post({a:'special'})">✨ ${SS.roles[c.role].sp}${c.cd>0?' ('+c.cd+')':''}</button> <button class="big risk" onclick="post({a:'flee'})">🎲 Flee</button></div>`}
+ else h+='<div class=mut style="margin-top:6px">Tap a glowing tile to move. Bump a monster to fight. Torches burn 30 steps; you tire every 6.</div>';
+ $('main').innerHTML=h}
+function drawOver(){$('main').innerHTML=`<h3>${ST.result||'The end'}</h3><p>Level ${ST.ch.lvl}, day ${ST.day}, ${ST.lore.length} of 10 codex entries.</p><button class=big onclick="post({a:'new'})">New delver</button>`}
+function drawSide(){const c=ST.ch;let h=`<div class=tabs><button class="${tab==='inv'?'on':''}" onclick="tab='inv';draw()">Pack</button><button class="${tab==='cx'?'on':''}" onclick="tab='cx';draw()">Codex ${ST.lore.length}/10</button><button class="${tab==='ch'?'on':''}" onclick="tab='ch';draw()">Sheet</button></div>`;
+ if(tab==='inv'){h+=`<h3>Equipped</h3>`+['weapon','armor','charm'].map(s=>`<div class=inv><span class=mut>${s}</span><span>${c.eq[s]?SS.items[c.eq[s].id].ic+' '+(c.eq[s].q>0?'Fine ':c.eq[s].q<0?'Crude ':'')+SS.items[c.eq[s].id].n:'—'}</span></div>`).join('')+`<h3>Pack ${ST.wt}/${ST.cap}</h3>`;
+  const g={};inv().forEach(x=>{const k=x.it.id+x.it.q;(g[k]=g[k]||{...x,c:0}).c++});
+  Object.values(g).forEach(x=>{const t=x.d.t;let b='';if(['weapon','armor','charm'].includes(t))b=`<button ${ST.combat?'disabled':''} onclick="post({a:'equip',i:${x.i}})">Equip</button>`;else if(['food','potion','torch','whet'].includes(t))b=`<button onclick="post({a:'use',i:${x.i}})">Use</button>`;
+   h+=`<div class=inv><span>${x.d.ic} ${x.n}${x.c>1?' ×'+x.c:''}</span><span>${b}<button onclick="post({a:'drop',i:${x.i}})">✕</button></span></div>`})}
+ if(tab==='cx'){h+='<h3>Codex</h3>';ST.lore.forEach(k=>h+=`<div class=card><b>${SS.lore[k][0]}</b><br><small>${SS.lore[k][1]}</small></div>`);if(!ST.lore.length)h+='<span class=mut>Nothing yet. Read tablets below, and talk to the camp.</span>'}
+ if(tab==='ch'){const r=SS.roles[c.role];h+=`<h3>${c.name}</h3><div>${r.ic} ${r.n} · ${SS.bgs[c.bg].n}</div><div class=inv><span>STR ${c.str}</span><span>DEX ${c.dex}</span><span>CON ${c.con}</span><span>INT ${c.int}</span></div><p><b class=yel>${r.sp}</b> ${r.spd}</p><p class=mut>${r.blurb}</p>`}
+ $('side').innerHTML=h}
+function drawModal(){const m=ST.modal;if(!m){$('modal').innerHTML='';return}
+ if(m.t==='shrine')$('modal').innerHTML=`<div class=modal><div><h3>⛩️ A ruined shrine</h3><p>Pray, or offer 5 gold. The ash may answer.</p><button class=risk onclick="post({a:'modal_shrine',c:'pray'})">🎲 Pray</button> <button class=risk onclick="post({a:'modal_shrine',c:'offer'})">🎲 Offer 5g (+2)</button> <button onclick="post({a:'modal_shrine',c:'leave'})">Leave</button></div></div>`;
+ if(m.t==='wp')$('modal').innerHTML=`<div class=modal><div><h3>🏕️ Waypoint</h3><p>Climb back to Emberfall Camp? (Costs time and food.)</p><button onclick="post({a:'modal_wp',go:'camp'})">Return to camp</button> <button onclick="post({a:'modal_wp',go:'stay'})">Stay</button></div></div>`;
+ if(m.t==='ending')$('modal').innerHTML=`<div class=modal><div><h3>👑 The Ember rises</h3><p>The Hollow King is dead. What do you do with the Ember?</p><button onclick="post({a:'modal_end',c:'quench'})">Quench it</button> <button onclick="post({a:'modal_end',c:'carry'})">Carry it</button> <button ${ST.lore.includes('ysolde')?'':'disabled title="Needs Ysolde\'s Letter"'} onclick="post({a:'modal_end',c:'free'})">Release Ysolde</button></div></div>`}
+(async()=>{SS=await (await fetch('/api/static')).json();await poll();setInterval(poll,1000)})();
+</script></body></html>
